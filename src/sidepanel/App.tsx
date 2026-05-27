@@ -523,13 +523,14 @@ function FrameSummary({ frame }: { frame: FigmaFrame }) {
 function ContentQaPanel({ result }: { result: ContentQaResult }) {
   const changed = result.textChecks.filter((check) => check.status === "changed");
   const missing = result.textChecks.filter((check) => check.status === "missing");
-  const reviewCount = changed.length + result.extraPageText.length;
+  const styleIssueChecks = result.textChecks.filter((check) => check.styleChecks.length > 0);
+  const reviewCount = changed.length + styleIssueChecks.length + result.extraPageText.length;
 
   return (
     <div className="content-qa">
       <div className="metric-row">
         <Metric label="Expected" value={String(result.summary.expected)} />
-        <Metric label="Exact" value={String(result.summary.exact)} />
+        <Metric label="Style" value={String(result.summary.styleIssues)} />
         <Metric label="Review" value={String(reviewCount)} />
       </div>
       <dl className="summary-list">
@@ -547,10 +548,10 @@ function ContentQaPanel({ result }: { result: ContentQaResult }) {
           </dd>
         </div>
       </dl>
-      {changed.length === 0 ? (
+      {changed.length === 0 && styleIssueChecks.length === 0 ? (
         <div className="content-pass">
           <CheckCircle2 size={16} />
-          No changed copy was found.
+          No changed copy or typography style issues were found.
         </div>
       ) : (
         <div className="qa-list">
@@ -559,6 +560,16 @@ function ContentQaPanel({ result }: { result: ContentQaResult }) {
           ))}
         </div>
       )}
+      {styleIssueChecks.length > 0 ? (
+        <details className="extra-copy" open>
+          <summary>{styleIssueChecks.length} matched text items with style differences</summary>
+          <div className="qa-list">
+            {styleIssueChecks.slice(0, 16).map((check) => (
+              <StyleQaItem check={check} key={check.id} />
+            ))}
+          </div>
+        </details>
+      ) : null}
       {missing.length > 0 ? (
         <details className="extra-copy">
           <summary>{missing.length} Figma text items not found on the live page</summary>
@@ -612,6 +623,39 @@ function ContentQaItem({ check }: { check: ContentTextCheck }) {
           </>
         ) : null}
       </dl>
+    </article>
+  );
+}
+
+function StyleQaItem({ check }: { check: ContentTextCheck }) {
+  if (!check.match) {
+    return null;
+  }
+
+  return (
+    <article className="qa-item style">
+      <div className="qa-item-heading">
+        <strong>Style difference</strong>
+        <span>{check.match.kind}</span>
+      </div>
+      <dl>
+        <div>
+          <dt>Text</dt>
+          <dd>{check.match.text}</dd>
+        </div>
+        <div>
+          <dt>Where</dt>
+          <dd>{check.match.selector}</dd>
+        </div>
+      </dl>
+      <div className="style-check-list">
+        {check.styleChecks.map((styleCheck) => (
+          <span className="style-check" key={styleCheck.property}>
+            <strong>{styleCheck.label}</strong>
+            {styleCheck.expected} {"->"} {styleCheck.actual}
+          </span>
+        ))}
+      </div>
     </article>
   );
 }

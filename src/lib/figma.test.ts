@@ -80,6 +80,7 @@ describe("extractTextNodes", () => {
         id: "1:2",
         name: "Headline",
         text: "Schedule A Neurological Evaluation",
+        style: {},
         bounds: { x: 10, y: 20, width: 300, height: 40 }
       }
     ]);

@@ -498,6 +498,11 @@ button:disabled {
   background: #fff3f0;
 }
 
+.qa-item.style {
+  border-color: #b8c8ee;
+  background: #f3f6ff;
+}
+
 .qa-item-heading {
   display: flex;
   align-items: center;
@@ -535,6 +540,33 @@ button:disabled {
   font-size: 12px;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.style-check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.style-check {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 112px;
+  border: 1px solid #c6d4f5;
+  border-radius: 7px;
+  padding: 6px 8px;
+  color: #233252;
+  background: #ffffff;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.style-check strong {
+  color: #526071;
+  font-size: 10px;
+  text-transform: uppercase;
 }
 
 .extra-copy {

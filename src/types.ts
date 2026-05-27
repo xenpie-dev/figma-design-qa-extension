@@ -43,12 +43,22 @@ export type FigmaTextNode = {
   id: string;
   name: string;
   text: string;
+  style: FigmaTextStyle;
   bounds: {
     x: number;
     y: number;
     width: number;
     height: number;
   };
+};
+
+export type FigmaTextStyle = {
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: number;
+  lineHeight?: number;
+  letterSpacing?: number;
+  color?: string;
 };
 
 export type FigmaStyleSamples = {
@@ -123,7 +133,17 @@ export type PageTextItem = {
   tagName: string;
   kind: "heading" | "button" | "link" | "input" | "image" | "text";
   text: string;
+  computed: PageTextStyle;
   href?: string;
+};
+
+export type PageTextStyle = {
+  fontFamily: string;
+  fontSize?: number;
+  fontWeight?: number;
+  lineHeight?: number;
+  letterSpacing?: number;
+  color: string;
 };
 
 export type ContentQaResult = {
@@ -135,6 +155,7 @@ export type ContentQaResult = {
     changed: number;
     missing: number;
     extra: number;
+    styleIssues: number;
   };
   textChecks: ContentTextCheck[];
   extraPageText: PageTextItem[];
@@ -146,6 +167,14 @@ export type ContentTextCheck = {
   status: "exact" | "changed" | "missing";
   score: number;
   match?: PageTextItem;
+  styleChecks: StyleCheck[];
+};
+
+export type StyleCheck = {
+  property: "fontFamily" | "fontSize" | "fontWeight" | "lineHeight" | "letterSpacing" | "color";
+  label: string;
+  expected: string;
+  actual: string;
 };
 
 export type DesignQaReport = {

@@ -143,11 +143,25 @@
         tagName: node.tagName.toLowerCase(),
         kind: getNodeKind(node),
         text,
+        computed: collectTextStyle(node),
         href: node instanceof HTMLAnchorElement ? node.href : undefined
       });
     }
 
     return items;
+  }
+
+  function collectTextStyle(node) {
+    const styles = window.getComputedStyle(node);
+
+    return {
+      fontFamily: styles.fontFamily,
+      fontSize: parseCssPixelValue(styles.fontSize),
+      fontWeight: parseFontWeight(styles.fontWeight),
+      lineHeight: parseCssPixelValue(styles.lineHeight),
+      letterSpacing: parseCssPixelValue(styles.letterSpacing),
+      color: styles.color
+    };
   }
 
   function shouldSkipContentNode(node) {
@@ -573,5 +587,30 @@
 
   function normalizePreviewText(value) {
     return normalizeContentText(value).slice(0, 120);
+  }
+
+  function parseCssPixelValue(value) {
+    if (!value || value === "normal") {
+      return undefined;
+    }
+
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : undefined;
+  }
+
+  function parseFontWeight(value) {
+    const keywordWeights = {
+      normal: 400,
+      bold: 700,
+      lighter: 300,
+      bolder: 700
+    };
+
+    if (value in keywordWeights) {
+      return keywordWeights[value];
+    }
+
+    const parsed = Number.parseInt(value, 10);
+    return Number.isFinite(parsed) ? parsed : undefined;
   }
 })();

@@ -1,4 +1,4 @@
-import type { FigmaFrame, FigmaStyleSamples, FigmaTextNode } from "../types";
+import type { FigmaFrame, FigmaStyleSamples, FigmaTextNode, FigmaTextStyle } from "../types";
 
 type FigmaNodeResponse = {
   nodes?: Record<
@@ -30,6 +30,8 @@ type FigmaNode = {
     fontFamily?: string;
     fontSize?: number;
     fontWeight?: number;
+    lineHeightPx?: number;
+    letterSpacing?: number;
   };
   characters?: string;
   cornerRadius?: number;
@@ -162,6 +164,7 @@ export function extractTextNodes(node: FigmaNode | undefined): FigmaTextNode[] {
       id: current.id ?? cryptoRandomId(),
       name: current.name ?? "Text",
       text,
+      style: extractTextStyle(current),
       bounds: {
         x: roundNumber(current.absoluteBoundingBox?.x ?? 0),
         y: roundNumber(current.absoluteBoundingBox?.y ?? 0),
@@ -172,6 +175,25 @@ export function extractTextNodes(node: FigmaNode | undefined): FigmaTextNode[] {
   });
 
   return textNodes;
+}
+
+function extractTextStyle(node: FigmaNode): FigmaTextStyle {
+  const solidFill = node.fills?.find(
+    (fill) => fill.visible !== false && fill.type === "SOLID" && fill.color
+  );
+
+  return {
+    fontFamily: node.style?.fontFamily,
+    fontSize:
+      typeof node.style?.fontSize === "number" ? roundNumber(node.style.fontSize) : undefined,
+    fontWeight:
+      typeof node.style?.fontWeight === "number" ? roundNumber(node.style.fontWeight) : undefined,
+    lineHeight:
+      typeof node.style?.lineHeightPx === "number" ? roundNumber(node.style.lineHeightPx) : undefined,
+    letterSpacing:
+      typeof node.style?.letterSpacing === "number" ? roundNumber(node.style.letterSpacing) : undefined,
+    color: solidFill?.color ? colorToCss(solidFill.color, solidFill.opacity) : undefined
+  };
 }
 
 export function extractStyleSamples(node: FigmaNode | undefined): FigmaStyleSamples {

@@ -4,7 +4,8 @@ import type {
   FigmaFrame,
   FigmaTextNode,
   PageContentSnapshot,
-  PageTextItem
+  PageTextItem,
+  StyleCheck
 } from "../types";
 
 const MIN_TEXT_LENGTH = 2;
@@ -28,6 +29,7 @@ export function runContentQa(
   const exact = textChecks.filter((check) => check.status === "exact").length;
   const changed = textChecks.filter((check) => check.status === "changed").length;
   const missing = textChecks.filter((check) => check.status === "missing").length;
+  const styleIssues = textChecks.reduce((total, check) => total + check.styleChecks.length, 0);
 
   return {
     createdAt: new Date().toISOString(),
@@ -37,7 +39,8 @@ export function runContentQa(
       exact,
       changed,
       missing,
-      extra: extraPageText.length
+      extra: extraPageText.length,
+      styleIssues
     },
     textChecks,
     extraPageText
@@ -92,7 +95,8 @@ function matchExpectedText(
       expected,
       status: "exact",
       score: 1,
-      match: exactMatch
+      match: exactMatch,
+      styleChecks: compareTextStyles(expected, exactMatch)
     };
   }
 
@@ -111,7 +115,8 @@ function matchExpectedText(
       expected,
       status: "changed",
       score: roundScore(bestMatch.score),
-      match: bestMatch.item
+      match: bestMatch.item,
+      styleChecks: compareTextStyles(expected, bestMatch.item)
     };
   }
 
@@ -119,8 +124,74 @@ function matchExpectedText(
     id: expected.id,
     expected,
     status: "missing",
-    score: 0
+    score: 0,
+    styleChecks: []
   };
+}
+
+export function compareTextStyles(
+  expected: FigmaTextNode,
+  actual: PageTextItem
+): StyleCheck[] {
+  const checks: StyleCheck[] = [];
+  const expectedStyle = expected.style;
+  const actualStyle = actual.computed;
+
+  if (
+    expectedStyle.fontFamily &&
+    actualStyle.fontFamily &&
+    !fontFamiliesMatch(expectedStyle.fontFamily, actualStyle.fontFamily)
+  ) {
+    checks.push({
+      property: "fontFamily",
+      label: "Font family",
+      expected: expectedStyle.fontFamily,
+      actual: actualStyle.fontFamily
+    });
+  }
+
+  addNumericStyleCheck(checks, "fontSize", "Font size", expectedStyle.fontSize, actualStyle.fontSize, 1, "px");
+  addNumericStyleCheck(
+    checks,
+    "fontWeight",
+    "Font weight",
+    expectedStyle.fontWeight,
+    actualStyle.fontWeight,
+    50,
+    ""
+  );
+  addNumericStyleCheck(
+    checks,
+    "lineHeight",
+    "Line height",
+    expectedStyle.lineHeight,
+    actualStyle.lineHeight,
+    2,
+    "px"
+  );
+  addNumericStyleCheck(
+    checks,
+    "letterSpacing",
+    "Letter spacing",
+    expectedStyle.letterSpacing,
+    actualStyle.letterSpacing,
+    0.5,
+    "px"
+  );
+
+  const expectedColor = normalizeColor(expectedStyle.color);
+  const actualColor = normalizeColor(actualStyle.color);
+
+  if (expectedColor && actualColor && expectedColor !== actualColor) {
+    checks.push({
+      property: "color",
+      label: "Text color",
+      expected: expectedColor,
+      actual: actualColor
+    });
+  }
+
+  return checks;
 }
 
 function dedupeFigmaText(items: FigmaTextNode[]): FigmaTextNode[] {
@@ -185,4 +256,69 @@ function levenshteinDistance(a: string, b: string): number {
 
 function roundScore(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function addNumericStyleCheck(
+  checks: StyleCheck[],
+  property: StyleCheck["property"],
+  label: string,
+  expected: number | undefined,
+  actual: number | undefined,
+  tolerance: number,
+  unit: string
+): void {
+  if (typeof expected !== "number" || typeof actual !== "number") {
+    return;
+  }
+
+  if (Math.abs(expected - actual) > tolerance) {
+    checks.push({
+      property,
+      label,
+      expected: `${expected}${unit}`,
+      actual: `${actual}${unit}`
+    });
+  }
+}
+
+function fontFamiliesMatch(expected: string, actual: string): boolean {
+  const expectedPrimary = normalizeFontFamily(expected).split(",")[0] ?? "";
+  const actualFamilies = normalizeFontFamily(actual).split(",");
+
+  return actualFamilies.some((family) => family === expectedPrimary);
+}
+
+function normalizeFontFamily(value: string): string {
+  return value
+    .split(",")
+    .map((family) => family.trim().replace(/^["']|["']$/g, "").toLowerCase())
+    .join(",");
+}
+
+function normalizeColor(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  if (value.startsWith("#")) {
+    return value.toUpperCase();
+  }
+
+  const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/i);
+
+  if (!match) {
+    return value;
+  }
+
+  const [, red, green, blue, alpha] = match;
+
+  if (alpha && Number(alpha) < 1) {
+    return `rgba(${red}, ${green}, ${blue}, ${Number(alpha)})`;
+  }
+
+  return `#${toHex(Number(red))}${toHex(Number(green))}${toHex(Number(blue))}`.toUpperCase();
+}
+
+function toHex(value: number): string {
+  return Math.max(0, Math.min(255, value)).toString(16).padStart(2, "0");
 }
