@@ -120,7 +120,7 @@
     const seen = new Set();
 
     for (const node of nodes) {
-      if (!isVisibleContentNode(node) || hasVisibleContentAncestor(node)) {
+      if (!isVisibleContentNode(node) || shouldSkipContentNode(node)) {
         continue;
       }
 
@@ -150,6 +150,10 @@
     return items;
   }
 
+  function shouldSkipContentNode(node) {
+    return isDuplicateSlideNode(node) || isContainerWithBetterTextTargets(node);
+  }
+
   function getNodeQaText(node) {
     if (node instanceof HTMLImageElement) {
       return normalizeContentText(node.alt || "");
@@ -159,7 +163,7 @@
       return normalizeContentText(node.placeholder || node.getAttribute("aria-label") || "");
     }
 
-    return normalizeContentText(node.textContent || node.getAttribute("aria-label") || "");
+    return normalizeContentText(getRenderedText(node) || node.getAttribute("aria-label") || "");
   }
 
   function getNodeKind(node) {
@@ -182,7 +186,9 @@
       node.closest("#wpadminbar") ||
       node.closest("[data-design-qa-overlay]") ||
       node.closest("[data-design-qa-hover]") ||
+      node.closest("[hidden], [inert]") ||
       node.closest("[aria-hidden='true']") ||
+      node.closest(".screen-reader-text, .sr-only, .visually-hidden") ||
       node.closest("script, style, noscript, svg")
     ) {
       return false;
@@ -200,9 +206,103 @@
     );
   }
 
-  function hasVisibleContentAncestor(node) {
-    const parent = node.parentElement?.closest("h1,h2,h3,h4,h5,h6,button,a,label,p,li");
-    return Boolean(parent && isVisibleContentNode(parent));
+  function isContainerWithBetterTextTargets(node) {
+    const tag = node.tagName.toLowerCase();
+
+    if (!["a", "button", "label", "li"].includes(tag)) {
+      return false;
+    }
+
+    const childTargets = [
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5",
+      "h6",
+      "button",
+      "a",
+      "label",
+      "input[placeholder]",
+      "textarea[placeholder]",
+      "img[alt]",
+      "p",
+      "li"
+    ].join(",");
+
+    return [...node.querySelectorAll(childTargets)].some((child) => isVisibleContentNode(child));
+  }
+
+  function isDuplicateSlideNode(node) {
+    const duplicate = node.closest(
+      ".splide__slide--clone, .swiper-slide-duplicate, [data-swiper-slide-index][aria-hidden='true']"
+    );
+
+    if (duplicate) {
+      return true;
+    }
+
+    const id = node.id || node.closest("[id]")?.id || "";
+    return /(^|[-_])clone\d*($|[-_])/i.test(id);
+  }
+
+  function getRenderedText(element) {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+      acceptNode(textNode) {
+        if (!normalizeContentText(textNode.nodeValue || "")) {
+          return NodeFilter.FILTER_REJECT;
+        }
+
+        const parent = textNode.parentElement;
+
+        if (!parent || !isVisibleTextParent(parent) || isAccessibilityOnly(parent)) {
+          return NodeFilter.FILTER_REJECT;
+        }
+
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const parts = [];
+    let textNode = walker.nextNode();
+
+    while (textNode) {
+      parts.push(textNode.nodeValue || "");
+      textNode = walker.nextNode();
+    }
+
+    return normalizeContentText(parts.join(" "));
+  }
+
+  function isVisibleTextParent(node) {
+    if (
+      node.closest("[hidden], [inert]") ||
+      node.closest("[aria-hidden='true']") ||
+      node.closest(".screen-reader-text, .sr-only, .visually-hidden") ||
+      node.closest("script, style, noscript, svg")
+    ) {
+      return false;
+    }
+
+    const styles = window.getComputedStyle(node);
+
+    return (
+      styles.display !== "none" &&
+      styles.visibility !== "hidden" &&
+      Number(styles.opacity) !== 0 &&
+      node.getClientRects().length > 0
+    );
+  }
+
+  function isAccessibilityOnly(node) {
+    const styles = window.getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    const clip = styles.clip || "";
+
+    return (
+      styles.clipPath !== "none" ||
+      (clip !== "auto" && clip !== "") ||
+      (styles.position === "absolute" && rect.width <= 2 && rect.height <= 2)
+    );
   }
 
   function countVisibleImagesMissingAlt() {
