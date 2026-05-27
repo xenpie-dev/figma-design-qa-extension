@@ -130,7 +130,7 @@
         continue;
       }
 
-      const key = `${getNodeKind(node)}:${normalizeText(text)}`;
+      const key = `${getNodeKind(node)}:${normalizeContentText(text)}`;
 
       if (seen.has(key)) {
         continue;
@@ -152,14 +152,14 @@
 
   function getNodeQaText(node) {
     if (node instanceof HTMLImageElement) {
-      return normalizeText(node.alt || "");
+      return normalizeContentText(node.alt || "");
     }
 
     if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
-      return normalizeText(node.placeholder || node.getAttribute("aria-label") || "");
+      return normalizeContentText(node.placeholder || node.getAttribute("aria-label") || "");
     }
 
-    return normalizeText(node.textContent || node.getAttribute("aria-label") || "");
+    return normalizeContentText(node.textContent || node.getAttribute("aria-label") || "");
   }
 
   function getNodeKind(node) {
@@ -377,7 +377,7 @@
       capturedAt: new Date().toISOString(),
       selector: buildSelector(element),
       tagName: element.tagName.toLowerCase(),
-      textPreview: normalizeText(element.textContent || ""),
+      textPreview: normalizePreviewText(element.textContent || ""),
       rect: {
         x: Math.round(rect.x * 100) / 100,
         y: Math.round(rect.y * 100) / 100,
@@ -467,7 +467,11 @@
     return String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   }
 
-  function normalizeText(value) {
-    return value.replace(/\s+/g, " ").trim().slice(0, 120);
+  function normalizeContentText(value) {
+    return value.replace(/\s+/g, " ").trim();
+  }
+
+  function normalizePreviewText(value) {
+    return normalizeContentText(value).slice(0, 120);
   }
 })();
