@@ -115,9 +115,19 @@ async function getActiveTab(): Promise<chrome.tabs.Tab> {
     throw new Error("Active tab cannot be inspected.");
   }
 
-  if (!tab.url || tab.url.startsWith("chrome://") || tab.url.startsWith("chrome-extension://")) {
+  if (tab.url && isRestrictedTabUrl(tab.url)) {
     throw new Error("Open an HTTP, HTTPS, or localhost page before running QA.");
   }
 
   return tab;
+}
+
+function isRestrictedTabUrl(url: string): boolean {
+  return (
+    url.startsWith("chrome://") ||
+    url.startsWith("chrome-extension://") ||
+    url.startsWith("edge://") ||
+    url.startsWith("about:") ||
+    url.startsWith("file://")
+  );
 }

@@ -20,7 +20,7 @@ Then open Chrome:
 ## Current v1 Scope
 
 - Chrome Manifest V3.
-- Active-tab page access only.
+- HTTP/HTTPS page access for viewport capture, overlay injection, and element inspection.
 - Figma frame URL + personal access token.
 - Visible viewport capture.
 - Manual overlay alignment.
