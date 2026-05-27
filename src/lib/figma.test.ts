@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractStyleSamples, parseFigmaFrameUrl } from "./figma";
+import { extractStyleSamples, extractTextNodes, parseFigmaFrameUrl } from "./figma";
 
 describe("parseFigmaFrameUrl", () => {
   it("parses normal file URLs", () => {
@@ -55,5 +55,33 @@ describe("extractStyleSamples", () => {
     expect(samples.fontWeights).toContain(700);
     expect(samples.radii).toContain(8);
     expect(samples.dimensions).toEqual(expect.arrayContaining([44, 120, 390, 844]));
+  });
+});
+
+describe("extractTextNodes", () => {
+  it("collects normalized Figma text layers", () => {
+    const textNodes = extractTextNodes({
+      id: "1:1",
+      name: "Frame",
+      type: "FRAME",
+      children: [
+        {
+          id: "1:2",
+          name: "Headline",
+          type: "TEXT",
+          characters: "  Schedule   A Neurological Evaluation ",
+          absoluteBoundingBox: { x: 10, y: 20, width: 300, height: 40 }
+        }
+      ]
+    });
+
+    expect(textNodes).toEqual([
+      {
+        id: "1:2",
+        name: "Headline",
+        text: "Schedule A Neurological Evaluation",
+        bounds: { x: 10, y: 20, width: 300, height: 40 }
+      }
+    ]);
   });
 });

@@ -19,6 +19,9 @@
         case "DESIGN_QA_GET_PAGE_INFO":
           sendResponse(getPageInfo());
           break;
+        case "DESIGN_QA_GET_CONTENT_INFO":
+          sendResponse(getContentInfo());
+          break;
         case "DESIGN_QA_SET_OVERLAY":
           setOverlay(message.payload);
           sendResponse({ ok: true });
@@ -63,6 +66,149 @@
         y: window.scrollY
       }
     };
+  }
+
+  function getContentInfo() {
+    const pageInfo = getPageInfo();
+    const textItems = collectTextItems();
+    const elements = textItems.reduce(
+      (summary, item) => {
+        if (item.kind === "heading") summary.headings += 1;
+        if (item.kind === "button") summary.buttons += 1;
+        if (item.kind === "link") summary.links += 1;
+        if (item.kind === "input") summary.inputs += 1;
+        if (item.kind === "image") summary.images += 1;
+        return summary;
+      },
+      {
+        headings: 0,
+        buttons: 0,
+        links: 0,
+        inputs: 0,
+        images: 0,
+        imagesMissingAlt: countVisibleImagesMissingAlt()
+      }
+    );
+
+    return {
+      ...pageInfo,
+      capturedAt: new Date().toISOString(),
+      textItems,
+      semanticSummary: elements
+    };
+  }
+
+  function collectTextItems() {
+    const selectors = [
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5",
+      "h6",
+      "button",
+      "a",
+      "label",
+      "input[placeholder]",
+      "textarea[placeholder]",
+      "img[alt]",
+      "p",
+      "li"
+    ].join(",");
+    const nodes = [...document.body.querySelectorAll(selectors)];
+    const items = [];
+    const seen = new Set();
+
+    for (const node of nodes) {
+      if (!isVisibleContentNode(node) || hasVisibleContentAncestor(node)) {
+        continue;
+      }
+
+      const text = getNodeQaText(node);
+
+      if (!text) {
+        continue;
+      }
+
+      const key = `${getNodeKind(node)}:${normalizeText(text)}`;
+
+      if (seen.has(key)) {
+        continue;
+      }
+
+      seen.add(key);
+      items.push({
+        id: crypto.randomUUID(),
+        selector: buildSelector(node),
+        tagName: node.tagName.toLowerCase(),
+        kind: getNodeKind(node),
+        text,
+        href: node instanceof HTMLAnchorElement ? node.href : undefined
+      });
+    }
+
+    return items;
+  }
+
+  function getNodeQaText(node) {
+    if (node instanceof HTMLImageElement) {
+      return normalizeText(node.alt || "");
+    }
+
+    if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
+      return normalizeText(node.placeholder || node.getAttribute("aria-label") || "");
+    }
+
+    return normalizeText(node.textContent || node.getAttribute("aria-label") || "");
+  }
+
+  function getNodeKind(node) {
+    const tag = node.tagName.toLowerCase();
+
+    if (/^h[1-6]$/.test(tag)) return "heading";
+    if (tag === "button") return "button";
+    if (tag === "a") return "link";
+    if (tag === "input" || tag === "textarea" || tag === "label") return "input";
+    if (tag === "img") return "image";
+    return "text";
+  }
+
+  function isVisibleContentNode(node) {
+    if (!(node instanceof Element)) {
+      return false;
+    }
+
+    if (
+      node.closest("#wpadminbar") ||
+      node.closest("[data-design-qa-overlay]") ||
+      node.closest("[data-design-qa-hover]") ||
+      node.closest("[aria-hidden='true']") ||
+      node.closest("script, style, noscript, svg")
+    ) {
+      return false;
+    }
+
+    const styles = window.getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+
+    return (
+      styles.display !== "none" &&
+      styles.visibility !== "hidden" &&
+      Number(styles.opacity) !== 0 &&
+      rect.width > 0 &&
+      rect.height > 0
+    );
+  }
+
+  function hasVisibleContentAncestor(node) {
+    const parent = node.parentElement?.closest("h1,h2,h3,h4,h5,h6,button,a,label,p,li");
+    return Boolean(parent && isVisibleContentNode(parent));
+  }
+
+  function countVisibleImagesMissingAlt() {
+    return [...document.body.querySelectorAll("img")]
+      .filter((image) => isVisibleContentNode(image))
+      .filter((image) => !(image.getAttribute("alt") || "").trim()).length;
   }
 
   function setOverlay(payload) {

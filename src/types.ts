@@ -36,6 +36,19 @@ export type FigmaFrame = {
   imageUrl?: string;
   imageDataUrl: string;
   styleSamples: FigmaStyleSamples;
+  textNodes: FigmaTextNode[];
+};
+
+export type FigmaTextNode = {
+  id: string;
+  name: string;
+  text: string;
+  bounds: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
 };
 
 export type FigmaStyleSamples = {
@@ -91,6 +104,50 @@ export type SelectedElementSnapshot = {
   };
 };
 
+export type PageContentSnapshot = PageInfoResponse & {
+  capturedAt: string;
+  textItems: PageTextItem[];
+  semanticSummary: {
+    headings: number;
+    buttons: number;
+    links: number;
+    inputs: number;
+    images: number;
+    imagesMissingAlt: number;
+  };
+};
+
+export type PageTextItem = {
+  id: string;
+  selector: string;
+  tagName: string;
+  kind: "heading" | "button" | "link" | "input" | "image" | "text";
+  text: string;
+  href?: string;
+};
+
+export type ContentQaResult = {
+  createdAt: string;
+  page: PageContentSnapshot;
+  summary: {
+    expected: number;
+    exact: number;
+    changed: number;
+    missing: number;
+    extra: number;
+  };
+  textChecks: ContentTextCheck[];
+  extraPageText: PageTextItem[];
+};
+
+export type ContentTextCheck = {
+  id: string;
+  expected: FigmaTextNode;
+  status: "exact" | "changed" | "missing";
+  score: number;
+  match?: PageTextItem;
+};
+
 export type DesignQaReport = {
   version: "1.0";
   createdAt: string;
@@ -117,6 +174,11 @@ export type DesignQaReport = {
   };
   alignment: AlignmentSettings;
   diff: Omit<DiffResult, "imageDataUrl">;
+  contentQa?: {
+    summary: ContentQaResult["summary"];
+    textChecks: ContentTextCheck[];
+    extraPageText: PageTextItem[];
+  };
   selectedElements: SelectedElementSnapshot[];
   notes: string;
 };
@@ -149,6 +211,7 @@ export type BackgroundResponse<T> =
 export type ContentScriptCommand =
   | "DESIGN_QA_PING"
   | "DESIGN_QA_GET_PAGE_INFO"
+  | "DESIGN_QA_GET_CONTENT_INFO"
   | "DESIGN_QA_SET_OVERLAY"
   | "DESIGN_QA_CLEAR_OVERLAY"
   | "DESIGN_QA_START_PICKER"

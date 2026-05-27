@@ -2,6 +2,7 @@ import {
   AlignHorizontalSpaceAround,
   Camera,
   CheckCircle2,
+  ClipboardCheck,
   Crosshair,
   Download,
   Eye,
@@ -19,6 +20,7 @@ import {
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { sendBackgroundRequest, getStoredValues, setStoredValues } from "../lib/extension";
+import { runContentQa } from "../lib/contentQa";
 import { runVisualDiff } from "../lib/imageDiff";
 import {
   buildReport,
@@ -30,6 +32,9 @@ import type {
   AlignmentSettings,
   DiffResult,
   FigmaFrame,
+  ContentQaResult,
+  ContentTextCheck,
+  PageContentSnapshot,
   PageSnapshot,
   SelectedElementSnapshot
 } from "../types";
@@ -48,12 +53,13 @@ type StoredState = {
   figmaUrl: string;
 };
 
-type BusyTask = "figma" | "capture" | "diff" | "export" | "picker" | null;
+type BusyTask = "figma" | "content" | "capture" | "diff" | "export" | "picker" | null;
 
 export default function App() {
   const [figmaToken, setFigmaToken] = useState("");
   const [figmaUrl, setFigmaUrl] = useState("");
   const [frame, setFrame] = useState<FigmaFrame | null>(null);
+  const [contentQa, setContentQa] = useState<ContentQaResult | null>(null);
   const [pageSnapshot, setPageSnapshot] = useState<PageSnapshot | null>(null);
   const [alignment, setAlignment] = useState<AlignmentSettings>(DEFAULT_ALIGNMENT);
   const [threshold, setThreshold] = useState(DEFAULT_THRESHOLD);
@@ -121,10 +127,11 @@ export default function App() {
   const statusItems = useMemo(
     () => [
       { label: "Figma", ready: Boolean(frame) },
+      { label: "Content", ready: Boolean(contentQa) },
       { label: "Page", ready: Boolean(pageSnapshot) },
       { label: "Diff", ready: Boolean(diffResult) }
     ],
-    [diffResult, frame, pageSnapshot]
+    [contentQa, diffResult, frame, pageSnapshot]
   );
 
   async function loadFigmaFrame() {
@@ -143,12 +150,30 @@ export default function App() {
         figmaUrl: figmaUrl.trim()
       });
       setFrame(loadedFrame);
+      setContentQa(null);
       setDiffResult(null);
       await setStoredValues({
         figmaToken: figmaToken.trim(),
         figmaUrl: figmaUrl.trim()
       });
       setNotice(`Loaded ${loadedFrame.frameName}.`);
+    });
+  }
+
+  async function runContentCheck() {
+    await runTask("content", async () => {
+      if (!frame) {
+        throw new Error("Load a Figma frame before running content QA.");
+      }
+
+      const pageContent = await sendBackgroundRequest<PageContentSnapshot>({
+        type: "PAGE_COMMAND",
+        command: "DESIGN_QA_GET_CONTENT_INFO"
+      });
+      const result = runContentQa(frame, pageContent);
+
+      setContentQa(result);
+      setNotice("Content QA complete.");
     });
   }
 
@@ -360,6 +385,18 @@ export default function App() {
 
       <section className="panel">
         <div className="section-title">
+          <ClipboardCheck size={17} />
+          <h2>Content QA</h2>
+        </div>
+        <button className="primary-button" type="button" onClick={runContentCheck} disabled={!frame || busyTask === "content"}>
+          {busyTask === "content" ? <Loader2 className="spin" size={17} /> : <ClipboardCheck size={17} />}
+          Check copy and elements
+        </button>
+        {contentQa ? <ContentQaPanel result={contentQa} /> : <div className="empty-list">No content check yet</div>}
+      </section>
+
+      <section className="panel">
+        <div className="section-title">
           <Camera size={17} />
           <h2>Live Page</h2>
         </div>
@@ -475,7 +512,100 @@ function FrameSummary({ frame }: { frame: FigmaFrame }) {
           {frame.dimensions.width} x {frame.dimensions.height}
         </dd>
       </div>
+      <div>
+        <dt>Text</dt>
+        <dd>{frame.textNodes.length} Figma text layers</dd>
+      </div>
     </dl>
+  );
+}
+
+function ContentQaPanel({ result }: { result: ContentQaResult }) {
+  const needsReview = result.textChecks.filter((check) => check.status !== "exact");
+  const changed = result.textChecks.filter((check) => check.status === "changed");
+  const missing = result.textChecks.filter((check) => check.status === "missing");
+
+  return (
+    <div className="content-qa">
+      <div className="metric-row">
+        <Metric label="Expected" value={String(result.summary.expected)} />
+        <Metric label="Exact" value={String(result.summary.exact)} />
+        <Metric label="Review" value={String(result.summary.changed + result.summary.missing)} />
+      </div>
+      <dl className="summary-list">
+        <div>
+          <dt>Elements</dt>
+          <dd>
+            {result.page.semanticSummary.headings} headings, {result.page.semanticSummary.buttons} buttons,{" "}
+            {result.page.semanticSummary.links} links, {result.page.semanticSummary.inputs} inputs
+          </dd>
+        </div>
+        <div>
+          <dt>Images</dt>
+          <dd>
+            {result.page.semanticSummary.images} images, {result.page.semanticSummary.imagesMissingAlt} missing alt
+          </dd>
+        </div>
+      </dl>
+      {needsReview.length === 0 ? (
+        <div className="content-pass">
+          <CheckCircle2 size={16} />
+          All Figma text layers were found on the page.
+        </div>
+      ) : (
+        <div className="qa-list">
+          {changed.slice(0, 12).map((check) => (
+            <ContentQaItem check={check} key={check.id} />
+          ))}
+          {missing.slice(0, 12).map((check) => (
+            <ContentQaItem check={check} key={check.id} />
+          ))}
+        </div>
+      )}
+      {result.extraPageText.length > 0 ? (
+        <details className="extra-copy">
+          <summary>{result.extraPageText.length} live-page text items not matched to Figma</summary>
+          <div className="extra-copy-list">
+            {result.extraPageText.slice(0, 24).map((item) => (
+              <span className="chip" key={item.id}>
+                {item.kind}: {item.text}
+              </span>
+            ))}
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+function ContentQaItem({ check }: { check: ContentTextCheck }) {
+  return (
+    <article className={`qa-item ${check.status}`}>
+      <div className="qa-item-heading">
+        <strong>{check.status === "changed" ? "Changed copy" : "Missing copy"}</strong>
+        {check.status === "changed" ? <span>{Math.round(check.score * 100)}% similar</span> : null}
+      </div>
+      <dl>
+        <div>
+          <dt>Figma</dt>
+          <dd>{check.expected.text}</dd>
+        </div>
+        {check.match ? (
+          <>
+            <div>
+              <dt>Page</dt>
+              <dd>{check.match.text}</dd>
+            </div>
+            <div>
+              <dt>Where</dt>
+              <dd>
+                {check.match.kind} · {check.match.selector}
+              </dd>
+            </div>
+          </>
+        ) : null}
+      </dl>
+    </article>
   );
 }
 

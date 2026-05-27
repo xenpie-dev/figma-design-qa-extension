@@ -1,4 +1,4 @@
-import type { FigmaFrame, FigmaStyleSamples } from "../types";
+import type { FigmaFrame, FigmaStyleSamples, FigmaTextNode } from "../types";
 
 type FigmaNodeResponse = {
   nodes?: Record<
@@ -19,6 +19,8 @@ type FigmaNode = {
   name?: string;
   type?: string;
   absoluteBoundingBox?: {
+    x?: number;
+    y?: number;
     width?: number;
     height?: number;
   };
@@ -29,6 +31,7 @@ type FigmaNode = {
     fontSize?: number;
     fontWeight?: number;
   };
+  characters?: string;
   cornerRadius?: number;
   rectangleCornerRadii?: number[];
   children?: FigmaNode[];
@@ -136,8 +139,39 @@ export async function fetchFigmaFrame(
     },
     imageUrl: renderedImageUrl,
     imageDataUrl,
-    styleSamples: extractStyleSamples(node)
+    styleSamples: extractStyleSamples(node),
+    textNodes: extractTextNodes(node)
   };
+}
+
+export function extractTextNodes(node: FigmaNode | undefined): FigmaTextNode[] {
+  if (!node) {
+    return [];
+  }
+
+  const textNodes: FigmaTextNode[] = [];
+
+  walkNode(node, (current) => {
+    const text = normalizeText(current.characters ?? "");
+
+    if (current.type !== "TEXT" || !text) {
+      return;
+    }
+
+    textNodes.push({
+      id: current.id ?? cryptoRandomId(),
+      name: current.name ?? "Text",
+      text,
+      bounds: {
+        x: roundNumber(current.absoluteBoundingBox?.x ?? 0),
+        y: roundNumber(current.absoluteBoundingBox?.y ?? 0),
+        width: roundNumber(current.absoluteBoundingBox?.width ?? 0),
+        height: roundNumber(current.absoluteBoundingBox?.height ?? 0)
+      }
+    });
+  });
+
+  return textNodes;
 }
 
 export function extractStyleSamples(node: FigmaNode | undefined): FigmaStyleSamples {
@@ -263,6 +297,18 @@ function limitNumeric(items: Set<number>, max: number): number[] {
 
 function roundNumber(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function normalizeText(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function cryptoRandomId(): string {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return Math.random().toString(36).slice(2);
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {

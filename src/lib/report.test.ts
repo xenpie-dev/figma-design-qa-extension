@@ -12,6 +12,7 @@ const figmaFrame: FigmaFrame = {
     height: 844
   },
   imageDataUrl: "data:image/png;base64,AAAA",
+  textNodes: [],
   styleSamples: {
     colors: ["#FFFFFF"],
     fontFamilies: ["Inter"],
