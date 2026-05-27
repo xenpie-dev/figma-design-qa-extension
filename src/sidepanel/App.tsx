@@ -521,16 +521,16 @@ function FrameSummary({ frame }: { frame: FigmaFrame }) {
 }
 
 function ContentQaPanel({ result }: { result: ContentQaResult }) {
-  const needsReview = result.textChecks.filter((check) => check.status !== "exact");
   const changed = result.textChecks.filter((check) => check.status === "changed");
   const missing = result.textChecks.filter((check) => check.status === "missing");
+  const reviewCount = changed.length + result.extraPageText.length;
 
   return (
     <div className="content-qa">
       <div className="metric-row">
         <Metric label="Expected" value={String(result.summary.expected)} />
         <Metric label="Exact" value={String(result.summary.exact)} />
-        <Metric label="Review" value={String(result.summary.changed + result.summary.missing)} />
+        <Metric label="Review" value={String(reviewCount)} />
       </div>
       <dl className="summary-list">
         <div>
@@ -547,21 +547,28 @@ function ContentQaPanel({ result }: { result: ContentQaResult }) {
           </dd>
         </div>
       </dl>
-      {needsReview.length === 0 ? (
+      {changed.length === 0 ? (
         <div className="content-pass">
           <CheckCircle2 size={16} />
-          All Figma text layers were found on the page.
+          No changed copy was found.
         </div>
       ) : (
         <div className="qa-list">
           {changed.slice(0, 12).map((check) => (
             <ContentQaItem check={check} key={check.id} />
           ))}
-          {missing.slice(0, 12).map((check) => (
-            <ContentQaItem check={check} key={check.id} />
-          ))}
         </div>
       )}
+      {missing.length > 0 ? (
+        <details className="extra-copy">
+          <summary>{missing.length} Figma text items not found on the live page</summary>
+          <div className="qa-list">
+            {missing.slice(0, 24).map((check) => (
+              <ContentQaItem check={check} key={check.id} />
+            ))}
+          </div>
+        </details>
+      ) : null}
       {result.extraPageText.length > 0 ? (
         <details className="extra-copy">
           <summary>{result.extraPageText.length} live-page text items not matched to Figma</summary>
