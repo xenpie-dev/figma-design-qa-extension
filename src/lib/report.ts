@@ -1,6 +1,8 @@
 import JSZip from "jszip";
 import type {
   AlignmentSettings,
+  ContentQaResult,
+  ContentTextCheck,
   DesignQaReport,
   DiffResult,
   FigmaFrame,
@@ -13,6 +15,7 @@ export type ReportInput = {
   figmaFrame: FigmaFrame;
   alignment: AlignmentSettings;
   diffResult: DiffResult;
+  contentQa?: ContentQaResult | null;
   selectedElements: SelectedElementSnapshot[];
   notes: string;
 };
@@ -51,6 +54,17 @@ export function buildReport(input: ReportInput): DesignQaReport {
       width: input.diffResult.width,
       height: input.diffResult.height
     },
+    ...(input.contentQa
+      ? {
+          contentQa: {
+            checkedAt: input.contentQa.createdAt,
+            pageUrl: input.contentQa.page.url,
+            summary: input.contentQa.summary,
+            textChecks: input.contentQa.textChecks,
+            extraPageText: input.contentQa.extraPageText
+          }
+        }
+      : {}),
     selectedElements: input.selectedElements,
     notes: input.notes.trim()
   };
@@ -216,6 +230,8 @@ export function buildReportHtml(report: DesignQaReport): string {
         <figure><figcaption>Live</figcaption><img src="live.png" alt="Live page capture" /></figure>
         <figure><figcaption>Diff</figcaption><img src="diff.png" alt="Visual diff" /></figure>
       </section>
+      <h2>Copy and Text Styles</h2>
+      ${buildContentQaHtml(report.contentQa)}
       <h2>Selected Elements</h2>
       <table>
         <thead>
@@ -236,6 +252,66 @@ export function buildReportHtml(report: DesignQaReport): string {
     </main>
   </body>
 </html>`;
+}
+
+function buildContentQaHtml(contentQa: DesignQaReport["contentQa"]): string {
+  if (!contentQa) {
+    return "<p>The copy check was not run.</p>";
+  }
+
+  const { summary } = contentQa;
+  const rows = contentQa.textChecks
+    .filter((check) => check.status !== "exact" || check.styleChecks.length > 0)
+    .map(
+      (check) => `
+        <tr>
+          <td>${describeCheck(check)}</td>
+          <td>${escapeHtml(check.expected.text)}</td>
+          <td>${check.match ? escapeHtml(check.match.text) : "Not found"}</td>
+          <td>${check.styleChecks
+            .map(
+              (style) =>
+                `${escapeHtml(style.label)}: ${escapeHtml(style.expected)} &rarr; ${escapeHtml(style.actual)}`
+            )
+            .join("<br />")}</td>
+          <td>${check.match ? escapeHtml(check.match.selector) : ""}</td>
+        </tr>`
+    )
+    .join("");
+  const extraText = contentQa.extraPageText
+    .map((item) => `<li>${escapeHtml(item.kind)}: ${escapeHtml(item.text)}</li>`)
+    .join("");
+
+  return `<p>Checked on ${escapeHtml(contentQa.pageUrl)}</p>
+      <section class="summary">
+        <div class="metric"><span>Exact</span><strong>${summary.exact} of ${summary.expected}</strong></div>
+        <div class="metric"><span>Changed</span><strong>${summary.changed}</strong></div>
+        <div class="metric"><span>Missing</span><strong>${summary.missing}</strong></div>
+        <div class="metric"><span>Style differences</span><strong>${summary.styleIssues}</strong></div>
+      </section>
+      <table>
+        <thead>
+          <tr>
+            <th>Result</th>
+            <th>Figma</th>
+            <th>Page</th>
+            <th>Style (Figma &rarr; page)</th>
+            <th>Selector</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows || `<tr><td colspan="5">No copy or style differences found.</td></tr>`}
+        </tbody>
+      </table>
+      ${extraText ? `<h3>On the page but not in Figma</h3>\n      <ul>${extraText}</ul>` : ""}`;
+}
+
+function describeCheck(check: ContentTextCheck): string {
+  if (check.status === "changed") {
+    return `Changed copy (${Math.round(check.score * 100)}% similar)`;
+  }
+
+  return check.status === "missing" ? "Missing copy" : "Style difference";
 }
 
 export function downloadBlob(blob: Blob, fileName: string): void {

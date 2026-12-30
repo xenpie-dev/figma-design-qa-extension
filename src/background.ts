@@ -1,4 +1,5 @@
 import { fetchFigmaFrame } from "./lib/figma";
+import { unwrapPageResponse } from "./lib/pageResponse";
 import type {
   BackgroundRequest,
   BackgroundResponse,
@@ -42,15 +43,25 @@ async function handleMessage(message: BackgroundRequest): Promise<unknown> {
 async function captureActiveTab(): Promise<PageSnapshot> {
   const tab = await getActiveTab();
   const pageInfo = await sendPageCommand<PageInfoResponse>("DESIGN_QA_GET_PAGE_INFO");
-  const imageDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
-    format: "png"
-  });
 
-  return {
-    ...pageInfo,
-    capturedAt: new Date().toISOString(),
-    imageDataUrl
-  };
+  // Keep the extension's own overlay out of the screenshot, or it skews the diff.
+  await sendPageCommand("DESIGN_QA_SET_CAPTURE_MODE", { active: true });
+
+  try {
+    const imageDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
+      format: "png"
+    });
+
+    return {
+      ...pageInfo,
+      capturedAt: new Date().toISOString(),
+      imageDataUrl
+    };
+  } finally {
+    await sendPageCommand("DESIGN_QA_SET_CAPTURE_MODE", { active: false }).catch(() => {
+      // The page may have navigated away, which removes the overlay anyway.
+    });
+  }
 }
 
 async function sendPageCommand<T = unknown>(
@@ -65,10 +76,12 @@ async function sendPageCommand<T = unknown>(
 
   await ensureContentScript(tab.id);
 
-  return chrome.tabs.sendMessage(tab.id, {
+  const response: unknown = await chrome.tabs.sendMessage(tab.id, {
     command,
     payload
-  }) as Promise<T>;
+  });
+
+  return unwrapPageResponse<T>(response);
 }
 
 async function ensureContentScript(tabId: number): Promise<void> {

@@ -30,6 +30,9 @@
           clearOverlay();
           sendResponse({ ok: true });
           break;
+        case "DESIGN_QA_SET_CAPTURE_MODE":
+          setCaptureMode(Boolean(message.payload?.active)).then(() => sendResponse({ ok: true }));
+          break;
         case "DESIGN_QA_START_PICKER":
           startPicker();
           sendResponse({ ok: true });
@@ -375,6 +378,24 @@
     overlayImage = null;
   }
 
+  function setCaptureMode(active) {
+    for (const element of [overlayRoot, hoverBox]) {
+      if (element) {
+        element.style.visibility = active ? "hidden" : "";
+      }
+    }
+
+    return active ? waitForPaint() : Promise.resolve();
+  }
+
+  function waitForPaint() {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+      // Animation frames pause in a hidden tab, so don't wait on them forever.
+      window.setTimeout(resolve, 250);
+    });
+  }
+
   function startPicker() {
     if (pickerActive) {
       return;
@@ -439,6 +460,7 @@
     if (event.key === "Escape") {
       event.preventDefault();
       stopPicker();
+      chrome.runtime.sendMessage({ type: "DESIGN_QA_PICKER_CANCELLED" });
     }
   }
 
@@ -536,10 +558,11 @@
       return `#${CSS.escape(element.id)}`;
     }
 
-    const testId = element.getAttribute("data-testid") || element.getAttribute("data-test");
+    const testAttribute = ["data-testid", "data-test"].find((name) => element.getAttribute(name));
 
-    if (testId) {
-      return `${element.tagName.toLowerCase()}[data-testid="${cssAttributeEscape(testId)}"]`;
+    if (testAttribute) {
+      const testId = element.getAttribute(testAttribute);
+      return `${element.tagName.toLowerCase()}[${testAttribute}="${cssAttributeEscape(testId)}"]`;
     }
 
     const ariaLabel = element.getAttribute("aria-label");
