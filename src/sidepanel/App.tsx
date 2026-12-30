@@ -84,6 +84,12 @@ export default function App() {
 
   useEffect(() => {
     const listener = (message: { type?: string; element?: SelectedElementSnapshot }) => {
+      if (message.type === "DESIGN_QA_PICKER_CANCELLED") {
+        setNotice("Element picker stopped.");
+        setBusyTask(null);
+        return;
+      }
+
       if (message.type !== "DESIGN_QA_ELEMENT_SELECTED" || !message.element) {
         return;
       }
@@ -281,6 +287,7 @@ export default function App() {
         figmaFrame: frame,
         alignment,
         diffResult,
+        contentQa,
         selectedElements,
         notes
       });

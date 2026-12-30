@@ -2,6 +2,7 @@
   "name": "figma-design-qa-extension",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Developer-first Chrome extension for comparing live pages against Figma frames.",
   "scripts": {

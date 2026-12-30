@@ -204,6 +204,8 @@ export type DesignQaReport = {
   alignment: AlignmentSettings;
   diff: Omit<DiffResult, "imageDataUrl">;
   contentQa?: {
+    checkedAt: string;
+    pageUrl: string;
     summary: ContentQaResult["summary"];
     textChecks: ContentTextCheck[];
     extraPageText: PageTextItem[];
@@ -243,6 +245,7 @@ export type ContentScriptCommand =
   | "DESIGN_QA_GET_CONTENT_INFO"
   | "DESIGN_QA_SET_OVERLAY"
   | "DESIGN_QA_CLEAR_OVERLAY"
+  | "DESIGN_QA_SET_CAPTURE_MODE"
   | "DESIGN_QA_START_PICKER"
   | "DESIGN_QA_STOP_PICKER";
 

@@ -13,7 +13,7 @@ A Chrome extension that checks a built page against its Figma frame, from a side
 - **Overlay.** Lays the frame over the live page. You set the opacity, scale and position.
 - **Pixel diff.** Compares a capture of the visible page with the aligned frame and gives a percentage and a marked-up image.
 - **Element picker.** Click anything on the page to record its selector, size and main CSS values.
-- **Export.** A zip with an HTML report, the raw data as JSON, and the Figma, live and diff images.
+- **Export.** A zip with an HTML report, the raw data as JSON, and the Figma, live and diff images. If you ran the copy check, its results are in the report too.
 
 <img src="docs/images/side-panel.png" alt="The side panel after a copy check: one changed sentence and one heading with the wrong size and line height" width="320">
 
@@ -72,10 +72,10 @@ npm run build
 
 - It captures only the part of the page you can see, not the full page.
 - Browsers and Figma draw text differently, so a perfect build still won't score 0%. Read the diff image, not only the number.
-- Hide the overlay before you capture. If it's on, it ends up in the capture and skews the diff.
 - The copy check reads headings, paragraphs, list items, links, buttons, labels, placeholders and image alt text. Text sitting directly in a `div` or `span` is reported as missing.
 - Repeated text, such as several "Learn more" links, is checked once.
-- Copy and style results show in the side panel but aren't in the exported report yet.
 - Letter spacing isn't checked when the page uses the browser default (`normal`).
-- Pressing Escape stops the picker on the page, but the panel keeps waiting until you click **Stop**.
-- For elements with a `data-test` attribute, the recorded selector says `data-testid`, so it won't match.
+
+## License
+
+[MIT](LICENSE)
